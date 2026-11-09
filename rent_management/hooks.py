@@ -137,7 +137,7 @@ jinja = {
 
 # before_install = "rent_management.install.before_install"
 # after_install = "rent_management.install.after_install"
-after_install = "rent_management.subscription.after_install"
+after_install = ["rent_management.subscription.after_install", "rent_management.access.ensure_role"]
 
 # Uninstallation
 # ------------

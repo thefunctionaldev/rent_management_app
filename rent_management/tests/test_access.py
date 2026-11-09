@@ -10,6 +10,7 @@ from rent_management.rent_management_system.doctype.tenant_space_allotment.test_
 	make_allotment,
 	make_property,
 	make_room,
+	make_tenant,
 )
 
 
@@ -134,3 +135,64 @@ class TestStaffAccess(IntegrationTestCase):
 		api.get_food()  # every building
 		self.assertIn("food", api.get_staff_home(self.a))
 		self.assertRaises(frappe.PermissionError, api.get_register, self.a)
+
+	def test_tenants_of_their_building_only(self):
+		warden = self.staff_login("Rekha", self.a, ["rooms", "payments"])
+		ours, theirs, no_room = self.stay_a.tenant, self.stay_b.tenant, make_tenant().name
+		self.as_user(warden.user)
+
+		listed = {str(name) for name in frappe.get_list("Tenant", pluck="name", limit_page_length=0)}
+		self.assertLessEqual({str(ours), str(no_room)}, listed)
+		self.assertNotIn(str(theirs), listed)
+		self.assertTrue(frappe.has_permission("Tenant", "read", doc=frappe.get_doc("Tenant", ours)))
+		for ptype in ("read", "write", "delete"):
+			self.assertFalse(frappe.has_permission("Tenant", ptype, doc=frappe.get_doc("Tenant", theirs)))
+		self.assertTrue(api.get_tenant(ours))
+		self.assertRaises(frappe.PermissionError, api.get_tenant, theirs)
+		self.assertRaises(frappe.PermissionError, api.save_tenant, {"name": theirs, "guardian_name": "No"})
+
+		# gone from their building, the record stays with it; moved in elsewhere, it follows them
+		frappe.set_user("Administrator")
+		self.stay_a.reload()
+		self.stay_a.vacate(nowdate())
+		self.as_user(warden.user)
+		self.assertTrue(frappe.has_permission("Tenant", "read", doc=frappe.get_doc("Tenant", ours)))
+		frappe.set_user("Administrator")
+		make_allotment(
+			room=make_room(rent=6000, property=self.b),
+			tenant=frappe.get_doc("Tenant", ours),
+			allotment_date=nowdate(),
+		)
+		self.as_user(warden.user)
+		self.assertFalse(frappe.has_permission("Tenant", "read", doc=frappe.get_doc("Tenant", ours)))
+
+	def test_endpoints_refuse_records_of_other_buildings(self):
+		warden = self.staff_login("Suresh", self.a, ["rooms", "payments", "register"])
+		theirs = self.stay_b.tenant
+		frappe.set_user("Administrator")
+		bill = api.create_invoice(self.stay_b.name, "January", 2031, submit=1)
+		self.as_user(warden.user)
+		for endpoint, args in (
+			(api.mark_invoices_paid, ([bill],)),
+			(api.mark_invoices_paid, (frappe.as_json([bill]),)),
+			(api.send_checkin, (self.stay_b.name,)),
+			(api.give_notice, (self.stay_b.name,)),
+			(api.get_renewal, (self.stay_b.name,)),
+			(api.get_transfer_options, (self.stay_b.name,)),
+			(api.transfer_stay, (self.stay_a.name, self.stay_b.room)),
+			(api.add_leave, (self.stay_b.name, nowdate(), nowdate())),
+			(api.invite_tenant, (theirs,)),
+			(api.download_no_dues, (theirs,)),
+			(api.get_rent_receipts, (theirs,)),
+			(api.get_tenant_documents, (theirs,)),
+			(api.save_tenant_document, (theirs, {"document_type": "Other"})),
+		):
+			self.assertRaises(frappe.PermissionError, endpoint, *args)
+		self.assertIn("rooms", api.get_transfer_options(self.stay_a.name))
+		self.assertIn("documents", api.get_tenant_documents(self.stay_a.tenant))
+
+	def test_their_role_has_no_desk(self):
+		frappe.set_user("Administrator")
+		frappe.db.set_value("Role", access.STAFF_ROLE, "desk_access", 1)
+		access.ensure_role()
+		self.assertEqual(frappe.db.get_value("Role", access.STAFF_ROLE, "desk_access"), 0)

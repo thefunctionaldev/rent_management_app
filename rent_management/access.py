@@ -102,6 +102,46 @@ DOCTYPES = {
 	"Tenant Document": ("rooms",),
 }
 
+ALLOTMENT = "Tenant Space Allotment"
+# records with no building of their own: they're in the building their tenant is in
+TENANT_COLUMNS = {"Tenant": "`tabTenant`.`name`", "Tenant Document": "`tabTenant Document`.`tenant`"}
+
+# what endpoints' arguments (and the fields of their `data`) name, to check it's in the building
+RECORD_ARGS = {
+	"tenant": "Tenant",
+	"allotment": ALLOTMENT,
+	"rent_invoice": "Tenant Rent Invoice",
+	"invoice": "Tenant Rent Invoice",
+	"room": "Tenant Space",
+}
+# the endpoints where `name` is a record of a building
+NAMED_RECORDS = {
+	"get_tenant": "Tenant",
+	"save_tenant": "Tenant",
+	"invite_tenant": "Tenant",
+	"get_invoice": "Tenant Rent Invoice",
+	"get_payment_link": "Tenant Rent Invoice",
+	"check_online_payment": "Tenant Rent Invoice",
+	"send_rent_reminder": "Tenant Rent Invoice",
+	"confirm_payment": "Rent Payment",
+	"reject_payment": "Rent Payment",
+	"save_request": "Maintenance Request",
+	"get_lead": "Rent Lead",
+	"save_lead": "Rent Lead",
+	"record_lead_token": "Rent Lead",
+	"ask_lead_for_token": "Rent Lead",
+	"move_in_lead": "Rent Lead",
+	"decide_leave": "Tenant Leave",
+	"cancel_leave": "Tenant Leave",
+	"visitor_out": "Visitor Log",
+	"cancel_visitor": "Visitor Log",
+	"delete_meter_reading": "Meter Reading",
+	"save_notice": "Rent Notice",
+	"publish_notice": "Rent Notice",
+	"take_down_notice": "Rent Notice",
+	"delete_notice": "Rent Notice",
+}
+
 
 # ---------------------------------------------------------------- who is this
 
@@ -168,6 +208,63 @@ def check_access(endpoint=None):
 		asked = caller.f_locals.get("property")
 		if asked != access.building:
 			frappe.throw(_("Your login is for {0} only.").format(access.building), frappe.PermissionError)
+	if access.building and caller is not None:
+		check_records(name, caller, access.building)
+
+
+def check_records(endpoint, caller, building):
+	"""A staff member limited to a building can only name records of that building."""
+	args = {a: caller.f_locals.get(a) for a in caller.f_code.co_varnames[: caller.f_code.co_argcount]}
+	records = [(RECORD_ARGS[a], value) for a, value in args.items() if a in RECORD_ARGS and value]
+	if args.get("name") and endpoint in NAMED_RECORDS:
+		records.append((NAMED_RECORDS[endpoint], args["name"]))
+	invoices = args.get("invoices")
+	if invoices:
+		invoices = frappe.parse_json(invoices) if isinstance(invoices, str) else invoices
+		buildings = frappe.get_all(
+			"Tenant Rent Invoice", filters={"name": ("in", invoices)}, pluck="property", distinct=True
+		)
+		if set(filter(None, buildings)) - {building}:
+			frappe.throw(_("Your login is for {0} only.").format(building), frappe.PermissionError)
+	data = args.get("data")
+	data = frappe.parse_json(data) if isinstance(data, str) else data
+	if isinstance(data, dict):
+		records += [(RECORD_ARGS[a], data[a]) for a in RECORD_ARGS if data.get(a)]
+		if data.get("name") and endpoint in NAMED_RECORDS:
+			records.append((NAMED_RECORDS[endpoint], data["name"]))
+		if data.get("property") and data["property"] != building:
+			frappe.throw(_("Your login is for {0} only.").format(building), frappe.PermissionError)
+	for doctype, record in records:
+		if not record_in_building(doctype, record, building):
+			frappe.throw(_("Your login is for {0} only.").format(building), frappe.PermissionError)
+
+
+def record_in_building(doctype, name, building) -> bool:
+	if doctype == "Tenant":
+		return tenant_in_building(name, building)
+	found = frappe.db.get_value(doctype, name, "property")  # no such record: the endpoint's own error
+	return not found or found == building
+
+
+def tenant_in_building(tenant, building) -> bool:
+	"""Tenants have no building of their own, their stays do: where they live now, or else where
+	they lived. Someone who has never had a room isn't in any building yet, so anyone can see them."""
+	stays = frappe.get_all(
+		ALLOTMENT, filters={"tenant": tenant, "docstatus": ("<", 2)}, fields=["property", "status"]
+	)
+	if not stays:
+		return True
+	current = [s for s in stays if s.status == "Active"]
+	return any(s.property == building for s in current or stays)
+
+
+def tenants_in_building_sql(column, building) -> str:
+	"""tenant_in_building, as a condition on a column holding the tenant."""
+	building = frappe.db.escape(building)
+	stays = f"select tenant from `tab{ALLOTMENT}` where docstatus < 2 and tenant is not null"
+	return f"""({column} in ({stays} and status = 'Active' and property = {building})
+		or ({column} not in ({stays} and status = 'Active')
+			and ({column} in ({stays} and property = {building}) or {column} not in ({stays}))))"""
 
 
 # ---------------------------------------------------------------- records (DocType permissions)
@@ -182,6 +279,9 @@ def has_permission(doc, ptype=None, user=None, debug=False):
 		return (user or frappe.session.user) in (doc.from_user, doc.to_user)
 	if not access.areas & set(DOCTYPES.get(doc.doctype, ())):
 		return False
+	if access.building and doc.doctype in TENANT_COLUMNS:
+		tenant = doc.name if doc.doctype == "Tenant" else doc.tenant
+		return not tenant or tenant_in_building(tenant, access.building)
 	building = doc.get("property") if doc.meta.has_field("property") else None
 	return not (access.building and building and building != access.building)
 
@@ -195,6 +295,8 @@ def query_conditions(user=None, doctype=None):
 		return f"(`tabCash Handover`.`from_user` = {me} or `tabCash Handover`.`to_user` = {me})"
 	if not access.areas & set(DOCTYPES.get(doctype, ())):
 		return "1=0"
+	if access.building and doctype in TENANT_COLUMNS:
+		return tenants_in_building_sql(TENANT_COLUMNS[doctype], access.building)
 	if access.building and frappe.get_meta(doctype).has_field("property"):
 		return f"`tab{doctype}`.`property` = {frappe.db.escape(access.building)}"
 	return ""
@@ -208,6 +310,11 @@ def ensure_role():
 		frappe.get_doc({"doctype": "Role", "role_name": STAFF_ROLE, "desk_access": 0}).insert(
 			ignore_permissions=True
 		)
+	elif frappe.db.get_value("Role", STAFF_ROLE, "desk_access"):
+		# syncing the DocTypes makes the roles they name, with Desk access, on a new site
+		role = frappe.get_doc("Role", STAFF_ROLE)
+		role.desk_access = 0
+		role.save(ignore_permissions=True)
 
 
 def give_login(staff_name, email, areas, all_buildings=0) -> dict:
