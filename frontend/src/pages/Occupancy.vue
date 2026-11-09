@@ -56,6 +56,12 @@
 					<option :value="31">31 days</option>
 				</select></Field
 			>
+			<Field label="Room type"
+				><select v-model="roomType" class="input">
+					<option value="">All room types</option>
+					<option v-for="type in roomTypes" :key="type">{{ type }}</option>
+				</select></Field
+			>
 			<Field label="Find a room"
 				><input v-model="search" class="input" placeholder="Room or building"
 			/></Field>
@@ -63,10 +69,22 @@
 		<p v-if="error" role="alert" class="mb-4 text-rose-700">{{ error }}</p>
 		<p v-if="loading" role="status" class="mb-3 text-sm">Loading occupancy…</p>
 		<div v-if="!error" class="card overflow-hidden">
-			<ul class="flex flex-wrap gap-x-5 gap-y-2 border-b border-slate-100 px-5 py-3 text-xs">
-				<li v-for="item in legend" :key="item.label" class="flex items-center gap-2">
-					<span class="size-3 rounded" :class="item.tone" />
-					<span class="text-slate-600">{{ item.label }}</span>
+			<ul class="flex flex-wrap items-center gap-2 border-b border-slate-100 px-5 py-3 text-xs">
+				<li v-for="item in statusFilters" :key="item.key">
+					<button
+						type="button"
+						class="flex items-center gap-2 rounded-full px-2.5 py-1 text-slate-600"
+						:class="
+							statusFilter === item.key
+								? 'bg-slate-100 font-medium text-slate-900 ring-1 ring-slate-400'
+								: 'hover:bg-slate-100'
+						"
+						:aria-pressed="statusFilter === item.key"
+						@click="statusFilter = item.key"
+					>
+						<span v-if="item.tone" class="size-3 rounded" :class="item.tone" />
+						{{ item.label }} · {{ item.count }}
+					</button>
 				</li>
 				<li class="text-slate-400 sm:ml-auto">Tap a date to see that day</li>
 			</ul>
@@ -154,12 +172,48 @@
 											class="block text-[10px] font-medium text-slate-500"
 											>{{ column.month }}</span
 										>
+										<span
+											class="tabular mt-0.5 block text-[10px] font-semibold"
+											:class="percentTone(occupancyByDay[column.day])"
+											:title="`${occupancyByDay[column.day]}% of beds occupied`"
+											>{{ occupancyByDay[column.day] }}%</span
+										>
 									</button>
 								</th>
 							</tr>
 						</thead>
+						<tbody v-if="arrivalsInView" class="border-t border-slate-200">
+							<tr>
+								<th
+									scope="row"
+									class="sticky left-0 z-20 bg-white px-3 py-1 text-left font-normal sm:px-5"
+								>
+									<span class="block truncate font-semibold text-slate-900"
+										>Booked arrivals</span
+									><span class="block truncate text-slate-500"
+										>Beds assigned at move-in</span
+									>
+								</th>
+								<td
+									v-for="column in columns"
+									:key="column.day"
+									class="px-0.5 py-1 text-center"
+								>
+									<button
+										v-if="arrivals[column.day]"
+										type="button"
+										class="relative z-10 h-7 w-full rounded-lg bg-violet-100 font-semibold text-violet-800 hover:bg-violet-200"
+										:title="arrivals[column.day].join(', ')"
+										:aria-label="`${arrivals[column.day].length} booked on ${column.day}`"
+										@click="openDay(column.day)"
+									>
+										{{ arrivals[column.day].length }}
+									</button>
+								</td>
+							</tr>
+						</tbody>
 						<tbody
-							v-for="group in rooms"
+							v-for="group in visibleRooms"
 							:key="group.room.name"
 							class="border-t border-slate-200"
 						>
@@ -221,11 +275,63 @@
 			<p v-if="!loading && !rooms.length" class="p-8 text-center text-slate-500">
 				No rooms match. Add rooms in Setup or choose another building.
 			</p>
+			<p
+				v-else-if="!loading && !visibleRooms.length"
+				class="p-8 text-center text-slate-500"
+			>
+				No beds with this status in these dates.
+			</p>
 		</div>
 		<p class="mt-3 text-sm text-slate-500">
 			A notice date is an expected departure, not guaranteed availability. Bookings below
 			hold capacity without a bed assignment. This view does not create or move bookings.
 		</p>
+		<section v-if="data && !error" class="card mt-6 p-6">
+			<h2 class="text-lg font-semibold">Open gaps in these dates</h2>
+			<p class="mt-1 text-sm text-slate-500">
+				Beds with no stay, gaps between two stays first. Booked arrivals can still take
+				these beds, because beds are assigned at move-in.
+			</p>
+			<ul class="mt-4 divide-y divide-slate-100">
+				<li v-for="gap in gaps.slice(0, 10)" :key="gap.key">
+					<button
+						type="button"
+						class="flex w-full flex-wrap items-center justify-between gap-2 py-3 text-left text-sm hover:bg-slate-50"
+						@click="openDay(gap.start)"
+					>
+						<span class="min-w-0">
+							<span class="font-semibold text-slate-900"
+								>{{ gap.bed.room.room_number }}
+								<span class="font-normal text-slate-500"
+									>· Bed {{ gap.bed.number }} · {{ gap.bed.room.property }}</span
+								></span
+							>
+							<span class="block text-xs text-slate-500"
+								>{{ shortDate(gap.start) }} to {{ shortDate(gap.end) }}</span
+							>
+						</span>
+						<span class="flex items-center gap-2">
+							<span class="text-xs text-slate-500">{{ gapPlaces[gap.place] }}</span>
+							<span
+								class="rounded-full px-2.5 py-1 text-xs font-medium"
+								:class="
+									gap.place === 'between'
+										? 'bg-amber-100 text-amber-900'
+										: 'bg-emerald-50 text-emerald-800'
+								"
+								>{{ gap.days }} day{{ gap.days === 1 ? "" : "s" }}</span
+							>
+						</span>
+					</button>
+				</li>
+			</ul>
+			<p v-if="gaps.length > 10" class="mt-3 text-xs text-slate-500">
+				Showing 10 of {{ gaps.length }} gaps.
+			</p>
+			<p v-if="!gaps.length" class="mt-4 text-sm text-slate-500">
+				No open gaps in these dates.
+			</p>
+		</section>
 		<section class="card mt-6 p-6">
 			<h2 class="text-lg font-semibold">Booked arrivals · capacity held</h2>
 			<p class="mt-1 text-sm text-slate-500">
@@ -340,17 +446,38 @@ import PageHeader from "@/components/PageHeader.vue";
 import StatCard from "@/components/StatCard.vue";
 import { boot, scope } from "@/store";
 import { useResource } from "@/useResource";
-import { addDate, dayBeds, dayParts, occupancyCell, occupancySegments } from "@/occupancy";
+import {
+	addDate,
+	bedGaps,
+	dayBeds,
+	dayOccupancy,
+	dayParts,
+	occupancyCell,
+	occupancySegments,
+} from "@/occupancy";
 const legend = [
-	{ label: "Occupied", tone: "bg-brand-100" },
-	{ label: "Expected move-out", tone: "bg-amber-300" },
-	{ label: "Unallotted", tone: "bg-emerald-50 ring-1 ring-inset ring-emerald-200" },
-	{ label: "Reserved or renovation", tone: "bg-slate-200" },
-	{ label: "Conflict", tone: "bg-rose-600" },
+	{ key: "occupied", kinds: ["occupied", "notice"], label: "Occupied", tone: "bg-brand-100" },
+	{ key: "notice", kinds: ["notice"], label: "Expected move-out", tone: "bg-amber-300" },
+	{
+		key: "free",
+		kinds: ["free"],
+		label: "Unallotted",
+		tone: "bg-emerald-50 ring-1 ring-inset ring-emerald-200",
+	},
+	{ key: "blocked", kinds: ["blocked"], label: "Reserved or renovation", tone: "bg-slate-200" },
+	{ key: "conflict", kinds: ["conflict"], label: "Conflict", tone: "bg-rose-600" },
 ];
+const gapPlaces = {
+	between: "Between stays",
+	after: "After a stay",
+	before: "Before a stay",
+	whole: "All these dates",
+};
 const start = ref(boot.today),
 	length = ref(14),
 	search = ref(""),
+	roomType = ref(""),
+	statusFilter = ref("all"),
 	selected = ref(null),
 	dayFilter = ref("all");
 const end = computed(() => addDate(start.value, length.value - 1));
@@ -371,8 +498,10 @@ const stays = computed(() => {
 });
 const rooms = computed(() =>
 	(data.value?.rooms || [])
-		.filter((r) =>
-			`${r.room_number} ${r.property}`.toLowerCase().includes(search.value.toLowerCase())
+		.filter(
+			(r) =>
+				(!roomType.value || r.room_type === roomType.value) &&
+				`${r.room_number} ${r.property}`.toLowerCase().includes(search.value.toLowerCase())
 		)
 		.map((room) => ({
 			room,
@@ -385,6 +514,52 @@ const rooms = computed(() =>
 			}),
 		}))
 );
+const roomTypes = computed(() =>
+	[...new Set((data.value?.rooms || []).map((r) => r.room_type).filter(Boolean))].sort()
+);
+const allBeds = computed(() => rooms.value.flatMap((group) => group.beds));
+const hasKind = (bed, kinds) => bed.segments.some((s) => kinds.includes(s.kind));
+const statusFilters = computed(() => [
+	{ key: "all", label: "All beds", count: allBeds.value.length },
+	...legend.map((item) => ({
+		...item,
+		count: allBeds.value.filter((bed) => hasKind(bed, item.kinds)).length,
+	})),
+]);
+const visibleRooms = computed(() => {
+	const option = statusFilters.value.find((o) => o.key === statusFilter.value);
+	if (!option?.kinds) return rooms.value;
+	return rooms.value
+		.map((group) => ({
+			...group,
+			beds: group.beds.filter((bed) => hasKind(bed, option.kinds)),
+		}))
+		.filter((group) => group.beds.length);
+});
+const occupancyByDay = computed(() => dayOccupancy(allBeds.value, days.value));
+const gaps = computed(() => bedGaps(allBeds.value));
+const visibleBookings = computed(() =>
+	(data.value?.bookings || []).filter(
+		(b) =>
+			(!roomType.value || b.room_type === roomType.value) &&
+			`${b.room || ""} ${b.property}`.toLowerCase().includes(search.value.toLowerCase())
+	)
+);
+const arrivals = computed(() => {
+	const byDay = {};
+	for (const b of visibleBookings.value)
+		if (days.value.includes(b.move_in_date)) (byDay[b.move_in_date] ||= []).push(b.lead_name);
+	return byDay;
+});
+const arrivalsInView = computed(() => Object.keys(arrivals.value).length > 0);
+function percentTone(percent) {
+	if (percent >= 85) return "text-emerald-600";
+	return percent >= 60 ? "text-slate-500" : "text-amber-600";
+}
+function shortDate(day) {
+	const { date, month } = dayParts(day);
+	return `${date} ${month}`;
+}
 const dayOpen = computed(() => days.value.includes(selected.value));
 const focusDay = computed(() => {
 	if (days.value.includes(selected.value)) return selected.value;
@@ -456,7 +631,7 @@ const dayList = computed(() => {
 	);
 });
 const dayBookings = computed(() =>
-	(data.value?.bookings || []).filter((b) => b.move_in_date === selected.value)
+	visibleBookings.value.filter((b) => b.move_in_date === selected.value)
 );
 function openDay(day) {
 	selected.value = day;

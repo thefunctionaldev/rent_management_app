@@ -1,6 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { addDate, dayBeds, dayParts, occupancyCell, occupancySegments } from "../src/occupancy.js";
+import {
+	addDate,
+	bedGaps,
+	dayBeds,
+	dayOccupancy,
+	dayParts,
+	occupancyCell,
+	occupancySegments,
+} from "../src/occupancy.js";
 const bed = { room: { status: "Available" } };
 const stay = {
 	allotment_date: "2026-11-01",
@@ -62,6 +70,38 @@ test("a day's beds carry that day's status, and a notice bed is still occupied",
 	assert.deepEqual(on("2026-11-05"), ["Occupied", "Unallotted", "Reserved"]);
 	assert.deepEqual(on("2026-11-10"), ["Expected move-out", "Unallotted", "Reserved"]);
 	assert.equal(dayBeds(beds, "2026-11-10", staysByBed)[0].cell.tenant, "T1");
+});
+const withBars = (key, days, stays, status = "Available") => {
+	const b = { key, room: { status } };
+	return { ...b, segments: occupancySegments(b, days, stays) };
+};
+test("a day's occupancy counts notice beds as taken and every bed in the total", () => {
+	const days = range("2026-10-31", 2).concat("2026-11-10");
+	const beds = [withBars("A", days, [stay]), withBars("B", days, [])];
+	assert.deepEqual(dayOccupancy(beds, days), {
+		"2026-10-31": 0,
+		"2026-11-01": 50,
+		"2026-11-10": 50,
+	});
+	assert.deepEqual(dayOccupancy([], days)["2026-11-01"], 0);
+});
+test("gaps between two stays come first, and blocked rooms are not gaps", () => {
+	const days = range("2026-11-01", 10);
+	const first = { ...stay, status: "Vacated", vacate_date: "2026-11-02", expected_vacate_date: "" };
+	const later = { ...first, allotment_date: "2026-11-06", vacate_date: "2026-11-08" };
+	const beds = [
+		withBars("empty", days, []),
+		withBars("split", days, [first, later]),
+		withBars("shut", days, [], "Reserved"),
+	];
+	assert.deepEqual(
+		bedGaps(beds).map((g) => [g.bed.key, g.place, g.start, g.days]),
+		[
+			["split", "between", "2026-11-03", 3],
+			["empty", "whole", "2026-11-01", 10],
+			["split", "after", "2026-11-09", 2],
+		]
+	);
 });
 test("date arithmetic crosses leap day and year end without timezone drift", () => {
 	assert.equal(addDate("2028-02-28", 1), "2028-02-29");
