@@ -139,6 +139,21 @@ class TestSubscription(IntegrationTestCase):
 
 	# ------------------------------------------------------------ status
 
+	def test_reminder_without_email_set_up(self):
+		sub = frappe._dict(
+			last_reminder_on=None, current_period_end=None, trial_ends_on=add_days(nowdate(), 7), auto_renew=0
+		)
+		with (
+			patch("rent_management.notifications.email_configured", return_value=False),
+			patch("rent_management.subscription.get_manager_users", return_value=["manager@example.com"]),
+			patch("rent_management.subscription.update_subscription") as updated,
+			patch("frappe.sendmail") as sendmail,
+		):
+			subscription.send_reminder(sub, "Trial")
+			subscription.email_invoice("no such payment")  # nothing to email it with, so nothing to look up
+		sendmail.assert_not_called()
+		updated.assert_called_once()
+
 	def test_status(self):
 		sub = frappe._dict(trial_ends_on=add_days(today(), 1))
 		self.assertEqual(subscription.get_status(sub), "Trial")

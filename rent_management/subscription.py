@@ -606,6 +606,10 @@ def set_tax_invoice(payment):
 
 
 def email_invoice(payment: str):
+	from rent_management.notifications import email_configured
+
+	if not email_configured():
+		return  # it's still there to download on the billing page
 	payment = frappe.get_doc(PAYMENT, payment)
 	recipients = [payment.billing_email] if payment.billing_email else get_manager_users()
 	if not recipients:
@@ -1057,8 +1061,10 @@ def send_reminder(sub, status):
 	else:
 		return
 
+	from rent_management.notifications import email_configured
+
 	recipients = get_manager_users()
-	if recipients:
+	if recipients and email_configured():
 		billing_url = frappe.utils.get_url("/rent/billing")
 		frappe.sendmail(
 			recipients=recipients,
