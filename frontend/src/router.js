@@ -175,6 +175,7 @@ const router = createRouter({
 
 // staff logins only open the pages of their areas (the server checks it too)
 router.beforeEach((to) => {
+	if (to.name === "saas" && !boot.is_control_site) return "/"; // the operator's page, not a customer's
 	if (!boot.access || to.meta.everyone || canUse(to.meta.area)) return true;
 	return "/";
 });

@@ -21,11 +21,11 @@
 				</div>
 			</div>
 			<!-- bars -->
-			<div class="absolute inset-0 left-12 flex items-end gap-2 sm:gap-4">
+			<div class="absolute inset-0 left-12 flex items-end gap-1 sm:gap-4">
 				<div
 					v-for="row in rows"
 					:key="row.label"
-					class="group flex h-full flex-1 flex-col"
+					class="group flex h-full min-w-0 flex-1 flex-col"
 				>
 					<div class="flex flex-1 items-end justify-center gap-1 pb-0">
 						<div
@@ -40,7 +40,9 @@
 							:title="`${s.label}: ${money(row[s.key])}`"
 						/>
 					</div>
-					<div class="h-7 pt-2 text-center text-[11px] font-medium text-slate-500">
+					<div
+						class="h-7 truncate pt-2 text-center text-[11px] font-medium text-slate-500"
+					>
 						{{ row.short }}
 					</div>
 				</div>

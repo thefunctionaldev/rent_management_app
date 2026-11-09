@@ -17,6 +17,6 @@ import { Inbox } from "lucide-vue-next";
 defineProps({
 	title: { type: String, required: true },
 	description: { type: String, default: "" },
-	icon: { type: [Object, Function], default: Inbox },
+	icon: { type: [Object, Function], default: () => Inbox },
 });
 </script>

@@ -61,7 +61,7 @@
 				<BarChart :rows="chartRows" :series="series" />
 			</div>
 
-			<div class="grid gap-6 lg:grid-cols-3">
+			<div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
 				<div class="card lg:col-span-2">
 					<div class="overflow-x-auto">
 						<table class="w-full">

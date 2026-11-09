@@ -82,7 +82,7 @@
 				/>
 			</div>
 
-			<div class="mt-6 grid gap-6 lg:grid-cols-[1fr_22rem]">
+			<div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
 				<div class="space-y-6">
 					<div v-if="s.buildings.length > 1" class="card overflow-x-auto">
 						<table class="w-full min-w-[36rem] text-sm">
