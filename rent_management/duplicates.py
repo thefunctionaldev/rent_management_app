@@ -10,6 +10,8 @@
   recording it by hand is asked to confirm.
 """
 
+import math
+
 import frappe
 from frappe import _
 from frappe.utils import add_days, cstr, flt, fmt_money, formatdate, getdate
@@ -85,6 +87,8 @@ def check(doc, method=None):
 
 def check_near(tenant, amount, payment_date):
 	"""Recording by hand: the same tenant and amount a day or two apart."""
+	if not math.isfinite(flt(amount)):
+		frappe.throw(_("Enter a valid amount."))
 	row = near(tenant, amount, payment_date)
 	if row:
 		frappe.throw(

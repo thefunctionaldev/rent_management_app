@@ -456,3 +456,12 @@ _also("Rent Approval Settings", "validate", "rent_management.subscription.check_
 
 _also("Property Expense", "validate", "rent_management.suite.ledger.protect_expense")
 _also("Property Expense", "on_trash", "rent_management.suite.ledger.protect_expense")
+
+# numbers that can't be stored, see rent_management/validation.py: before anything queries with them
+for _events in doc_events.values():
+	if _events.get("validate"):
+		_current = _events["validate"]
+		_events["validate"] = [
+			"rent_management.validation.check_finite",
+			*([_current] if isinstance(_current, str) else _current),
+		]

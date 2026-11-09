@@ -8,6 +8,7 @@ regular DocType controllers, so all validations (room availability, duplicate
 invoices, overpayment...) apply exactly as they do in the desk.
 """
 
+import math
 from collections import defaultdict
 from urllib.parse import quote
 
@@ -52,6 +53,7 @@ from rent_management import (
 	statements,
 	subscription,
 	transfers,
+	validation,
 	verification,
 )
 from rent_management import search as search_tenants
@@ -972,6 +974,8 @@ def create_invoice(
 ):
 	approval_args = dict(locals())
 	check_access()
+	if not math.isfinite(flt(discount_amount)):
+		frappe.throw(_("Enter a valid discount."))
 	if flt(discount_amount) > 0:
 		target = frappe.get_doc("Tenant Space Allotment", tenant_space_allotment)
 		pending = approvals.stage(
@@ -1572,6 +1576,12 @@ def save_expense(data):
 	if target:
 		target.check_permission("write")
 	amount = max(flt(parsed.get("amount")), flt(target.amount) if target else 0)
+	# what a reviewer approves has to be something that can be saved
+	draft = frappe.get_doc(target.as_dict()) if target else frappe.new_doc("Property Expense")
+	draft.update({"property": get_default_property(), **pick(parsed, EXPENSE_FIELDS)})
+	draft._validate_mandatory()
+	draft._validate_selects()
+	validation.check_finite(draft)
 	pending = approvals.stage(
 		"save_expense", approval_args, amount, parsed.get("property") or get_default_property(), target
 	)

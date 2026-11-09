@@ -48,6 +48,12 @@ class TestOperations(IntegrationTestCase):
 			"mode_of_payment": "Cash",
 		}
 
+	def test_what_cannot_be_saved_is_not_sent_for_approval(self):
+		before = frappe.db.count(approvals.REQUEST)
+		for bad in ({"category": "No such category"}, {"expense_date": None}):
+			self.assertRaises(frappe.ValidationError, api.save_expense, {**self.expense(), **bad})
+		self.assertEqual(frappe.db.count(approvals.REQUEST), before)
+
 	def test_pending_does_not_write_and_cannot_self_approve(self):
 		before = frappe.db.count("Property Expense")
 		result = api.save_expense(self.expense())

@@ -140,7 +140,7 @@ class TenantSpaceAllotment(Document):
 		new_rent = flt(new_rent)
 		if self.docstatus != 1 or self.status != "Active":
 			frappe.throw(_("Only an active stay's rent can be changed."))
-		if new_rent <= 0:
+		if not 0 < new_rent < float("inf"):  # nan isn't either
 			frappe.throw(_("Rent must be more than zero."))
 		effective_from = getdate(effective_from or today())
 		if effective_from < getdate(self.allotment_date):
