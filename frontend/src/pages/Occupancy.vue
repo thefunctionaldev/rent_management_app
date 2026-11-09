@@ -8,8 +8,11 @@
 			><Button @click="shift(14)">Next →</Button></PageHeader
 		>
 		<p v-if="data && !error" class="mb-4 text-sm font-medium text-slate-700 sm:hidden">
-			{{ summary.occupied }}/{{ summary.beds }} occupied · {{ summary.free }} unallotted ·
-			{{ summary.moveOuts }} move-out{{ summary.moveOuts === 1 ? "" : "s"
+			{{ focusLabel === "today" ? "Today" : focusLabel.slice(3) }}: {{ summary.occupied }}/{{
+				summary.beds
+			}}
+			occupied · {{ summary.free }} unallotted · {{ summary.moveOuts }} move-out{{
+				summary.moveOuts === 1 ? "" : "s"
 			}}<span v-if="summary.conflicts" class="text-rose-700">
 				· {{ summary.conflicts }} conflict{{ summary.conflicts === 1 ? "" : "s" }}</span
 			>
@@ -31,7 +34,7 @@
 			<StatCard
 				label="Expected move-outs"
 				:value="summary.moveOuts"
-				hint="In the dates shown"
+				:hint="dayOpen ? `Expected ${focusLabel}` : 'In the dates shown'"
 				:icon="LogOut"
 				tone="amber"
 			/>
@@ -65,20 +68,31 @@
 					<span class="size-3 rounded" :class="item.tone" />
 					<span class="text-slate-600">{{ item.label }}</span>
 				</li>
+				<li class="text-slate-400 sm:ml-auto">Tap a date to see that day</li>
 			</ul>
-			<div class="overflow-x-auto" tabindex="0" aria-label="Occupancy timeline, scroll horizontally">
+			<div
+				class="overflow-x-auto"
+				tabindex="0"
+				aria-label="Occupancy timeline, scroll horizontally"
+			>
 				<div
 					class="relative [--label:7.5rem] sm:[--label:12rem]"
 					:class="length > 14 ? '[--day:2.5rem]' : '[--day:3.25rem]'"
 					:style="{ width: `max(100%, calc(var(--label) + var(--day) * ${length}))` }"
 				>
-					<div class="absolute inset-y-0 right-0 flex" style="left: var(--label)" aria-hidden="true">
+					<div
+						class="absolute inset-y-0 right-0 flex"
+						style="left: var(--label)"
+						aria-hidden="true"
+					>
 						<div
 							v-for="column in columns"
 							:key="column.day"
 							class="flex-1 border-l border-slate-100"
 							:class="
-								column.day === boot.today
+								column.day === selected
+									? 'bg-brand-200/60'
+									: column.day === boot.today
 									? 'bg-brand-100/60'
 									: column.weekend
 									? 'bg-slate-50'
@@ -114,23 +128,33 @@
 									class="py-2 text-center font-normal"
 									:aria-label="column.day"
 								>
-									<span class="block text-[10px] uppercase text-slate-400">{{
-										length > 14 ? column.weekday[0] : column.weekday
-									}}</span>
-									<span
-										class="mx-auto mt-0.5 grid size-7 place-items-center rounded-full text-sm font-semibold"
-										:class="
-											column.day === boot.today
-												? 'bg-brand-600 text-white'
-												: 'text-slate-700'
-										"
-										>{{ column.date }}</span
+									<button
+										type="button"
+										class="w-full cursor-pointer rounded-lg py-0.5 hover:bg-slate-100"
+										:aria-pressed="column.day === selected"
+										@click="openDay(column.day)"
 									>
-									<span
-										v-if="column.date === 1 || column.day === start"
-										class="block text-[10px] font-medium text-slate-500"
-										>{{ column.month }}</span
-									>
+										<span class="block text-[10px] uppercase text-slate-400">{{
+											length > 14 ? column.weekday[0] : column.weekday
+										}}</span>
+										<span
+											class="mx-auto mt-0.5 grid size-7 place-items-center rounded-full text-sm font-semibold"
+											:class="[
+												column.day === boot.today
+													? 'bg-brand-600 text-white'
+													: 'text-slate-700',
+												column.day === selected
+													? 'ring-2 ring-brand-600 ring-offset-1'
+													: '',
+											]"
+											>{{ column.date }}</span
+										>
+										<span
+											v-if="column.date === 1 || column.day === start"
+											class="block text-[10px] font-medium text-slate-500"
+											>{{ column.month }}</span
+										>
+									</button>
 								</th>
 							</tr>
 						</thead>
@@ -149,9 +173,11 @@
 										<span class="font-normal text-slate-500"
 											>· Bed {{ bed.number }}</span
 										></span
-									><span v-if="index === 0" class="block truncate text-slate-500">{{
-										bed.room.property
-									}}</span>
+									><span
+										v-if="index === 0"
+										class="block truncate text-slate-500"
+										>{{ bed.room.property }}</span
+									>
 								</th>
 								<td
 									v-for="segment in bed.segments"
@@ -173,14 +199,16 @@
 											v-if="segment.tenant"
 											:to="`/tenants/${segment.tenant}`"
 											class="truncate hover:underline"
-											:class="segment.span === 1 && segment.notice ? 'sr-only' : ''"
+											:class="
+												segment.span === 1 && segment.notice
+													? 'sr-only'
+													: ''
+											"
 											>{{ segment.label }}</RouterLink
 										><span v-else class="truncate">{{
 											segment.span > 1 || length <= 14 ? segment.label : ""
 										}}</span
-										><span
-											v-if="segment.notice"
-											class="sr-only"
+										><span v-if="segment.notice" class="sr-only"
 											>Expected move-out</span
 										>
 									</div>
@@ -224,19 +252,95 @@
 				No open bookings.
 			</p>
 		</section>
+		<Drawer :open="dayOpen" @close="selected = null">
+			<div class="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+				<div>
+					<p class="text-xs font-medium text-slate-500">Beds on this day</p>
+					<h2 class="font-semibold">{{ dayTitle }}</h2>
+				</div>
+				<button
+					type="button"
+					class="grid size-9 place-items-center rounded-lg text-slate-500 hover:bg-slate-100"
+					aria-label="Close"
+					@click="selected = null"
+				>
+					<X class="size-5" />
+				</button>
+			</div>
+			<div class="flex-1 overflow-y-auto px-5 py-4">
+				<div class="flex flex-wrap gap-2">
+					<button
+						v-for="option in dayFilters"
+						:key="option.key"
+						type="button"
+						class="rounded-full px-3 py-1.5 text-xs font-medium"
+						:class="
+							dayFilter === option.key
+								? 'bg-brand-600 text-white'
+								: 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+						"
+						:aria-pressed="dayFilter === option.key"
+						@click="dayFilter = option.key"
+					>
+						{{ option.label }} · {{ option.count }}
+					</button>
+				</div>
+				<ul class="mt-4 divide-y divide-slate-100">
+					<li
+						v-for="row in dayList"
+						:key="row.key"
+						class="flex items-center justify-between gap-3 py-3 text-sm"
+					>
+						<div class="min-w-0">
+							<p class="truncate font-semibold text-slate-900">
+								{{ row.room.room_number }}
+								<span class="font-normal text-slate-500">· Bed {{ row.number }}</span>
+							</p>
+							<p class="truncate text-xs text-slate-500">{{ row.room.property }}</p>
+						</div>
+						<div class="shrink-0 text-right">
+							<RouterLink
+								v-if="row.cell.tenant"
+								:to="`/tenants/${row.cell.tenant}`"
+								class="block font-medium text-slate-900 hover:underline"
+								>{{ row.cell.label }}</RouterLink
+							>
+							<span
+								class="mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-medium"
+								:class="row.cell.tone"
+								>{{ row.status }}</span
+							>
+						</div>
+					</li>
+				</ul>
+				<p v-if="!dayList.length" class="py-8 text-center text-sm text-slate-500">
+					No beds with this status on this day.
+				</p>
+				<section v-if="dayBookings.length" class="mt-6 border-t border-slate-100 pt-4">
+					<h3 class="text-sm font-semibold">Booked arrivals · capacity held</h3>
+					<ul class="mt-2 space-y-2 text-sm text-slate-600">
+						<li v-for="b in dayBookings" :key="b.name">
+							{{ b.lead_name }} · {{ b.property }} ·
+							{{ b.room || b.room_type || "Room not assigned" }}
+						</li>
+					</ul>
+				</section>
+			</div>
+		</Drawer>
 	</div>
 </template>
 <script setup>
-import { BedDouble, DoorOpen, LogOut, TriangleAlert } from "lucide-vue-next";
+import { BedDouble, DoorOpen, LogOut, TriangleAlert, X } from "lucide-vue-next";
 import { computed, ref, watch } from "vue";
 import { get } from "@/api";
 import Button from "@/components/Button.vue";
+import Drawer from "@/components/Drawer.vue";
 import Field from "@/components/Field.vue";
 import PageHeader from "@/components/PageHeader.vue";
 import StatCard from "@/components/StatCard.vue";
 import { boot, scope } from "@/store";
 import { useResource } from "@/useResource";
-import { addDate, dayParts, occupancyCell, occupancySegments } from "@/occupancy";
+import { addDate, dayBeds, dayParts, occupancyCell, occupancySegments } from "@/occupancy";
 const legend = [
 	{ label: "Occupied", tone: "bg-brand-100" },
 	{ label: "Expected move-out", tone: "bg-amber-300" },
@@ -246,7 +350,9 @@ const legend = [
 ];
 const start = ref(boot.today),
 	length = ref(14),
-	search = ref("");
+	search = ref(""),
+	selected = ref(null),
+	dayFilter = ref("all");
 const end = computed(() => addDate(start.value, length.value - 1));
 const days = computed(() =>
 	start.value ? Array.from({ length: length.value }, (_, i) => addDate(start.value, i)) : []
@@ -279,12 +385,16 @@ const rooms = computed(() =>
 			}),
 		}))
 );
-const focusDay = computed(() =>
-	days.value.includes(boot.today) ? boot.today : days.value[0]
-);
-const focusLabel = computed(() =>
-	focusDay.value === boot.today ? "today" : `on ${focusDay.value}`
-);
+const dayOpen = computed(() => days.value.includes(selected.value));
+const focusDay = computed(() => {
+	if (days.value.includes(selected.value)) return selected.value;
+	return days.value.includes(boot.today) ? boot.today : days.value[0];
+});
+const focusLabel = computed(() => {
+	if (focusDay.value === boot.today) return "today";
+	const { date, month } = dayParts(focusDay.value);
+	return `on ${date} ${month}`;
+});
 const summary = computed(() => {
 	const beds = rooms.value.flatMap((group) => group.beds);
 	const kinds = beds.map(
@@ -298,15 +408,60 @@ const summary = computed(() => {
 		occupied,
 		percent: beds.length ? Math.round((occupied / beds.length) * 100) : 0,
 		free: count("free"),
-		moveOuts: (data.value?.stays || []).filter(
-			(s) =>
-				s.status === "Active" &&
-				shown.has(s.room) &&
-				days.value.includes(s.expected_vacate_date)
-		).length,
-		conflicts: beds.filter((bed) => bed.segments.some((s) => s.kind === "conflict")).length,
+		moveOuts: dayOpen.value
+			? count("notice")
+			: (data.value?.stays || []).filter(
+				(s) =>
+					s.status === "Active" &&
+					shown.has(s.room) &&
+					days.value.includes(s.expected_vacate_date)
+			  ).length,
+		conflicts: dayOpen.value ? count("conflict") : beds.filter((bed) => bed.segments.some((s) => s.kind === "conflict")).length,
 	};
 });
+const dayTitle = computed(() => {
+	if (!dayOpen.value) return "";
+	const { weekday, date, month } = dayParts(selected.value);
+	return `${weekday}, ${date} ${month}`;
+});
+const dayRows = computed(() =>
+	dayOpen.value
+		? dayBeds(
+				rooms.value.flatMap((group) => group.beds),
+				selected.value,
+				stays.value
+		  )
+		: []
+);
+const dayFilters = computed(() => {
+	const options = [
+		{ key: "occupied", label: "Occupied", kinds: ["occupied", "notice"] },
+		{ key: "notice", label: "Expected move-out", kinds: ["notice"] },
+		{ key: "free", label: "Unallotted", kinds: ["free"] },
+		{ key: "blocked", label: "Reserved or renovation", kinds: ["blocked"] },
+		{ key: "conflict", label: "Conflict", kinds: ["conflict"] },
+	].map((option) => ({
+		...option,
+		count: dayRows.value.filter((row) => option.kinds.includes(row.cell.kind)).length,
+	}));
+	return [
+		{ key: "all", label: "All", count: dayRows.value.length },
+		...options.filter((option) => option.count),
+	];
+});
+const dayList = computed(() => {
+	const option = dayFilters.value.find((o) => o.key === dayFilter.value);
+	return dayRows.value.filter(
+		(row) => !option?.kinds || option.kinds.includes(row.cell.kind)
+	);
+});
+const dayBookings = computed(() =>
+	(data.value?.bookings || []).filter((b) => b.move_in_date === selected.value)
+);
+function openDay(day) {
+	selected.value = day;
+	dayFilter.value = "all";
+}
 function describe(segment) {
 	const dates =
 		segment.start === segment.end ? segment.start : `${segment.start} to ${segment.end}`;

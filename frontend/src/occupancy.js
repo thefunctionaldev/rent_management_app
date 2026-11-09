@@ -61,3 +61,11 @@ export function occupancySegments(bed, days, stays) {
 	}
 	return segments;
 }
+const STATUS = { occupied: "Occupied", notice: "Expected move-out", free: "Unallotted" };
+// Every bed on one day, with its status in words.
+export function dayBeds(beds, day, staysByBed) {
+	return beds.map((bed) => {
+		const cell = occupancyCell(bed, day, staysByBed[bed.key] || []);
+		return { ...bed, cell, status: STATUS[cell.kind] || cell.label };
+	});
+}

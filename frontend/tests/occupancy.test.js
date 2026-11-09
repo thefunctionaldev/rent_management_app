@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { addDate, dayParts, occupancyCell, occupancySegments } from "../src/occupancy.js";
+import { addDate, dayBeds, dayParts, occupancyCell, occupancySegments } from "../src/occupancy.js";
 const bed = { room: { status: "Available" } };
 const stay = {
 	allotment_date: "2026-11-01",
@@ -49,6 +49,19 @@ test("back-to-back tenants are separate bars, and bars cover every day", () => {
 test("day labels don't drift with the browser's timezone", () => {
 	assert.deepEqual(dayParts("2026-11-07"), { weekday: "Sat", date: 7, month: "Nov", weekend: true });
 	assert.equal(dayParts("2026-11-09").weekend, false);
+});
+test("a day's beds carry that day's status, and a notice bed is still occupied", () => {
+	const beds = [
+		{ key: "A:1", room: { status: "Available" } },
+		{ key: "A:2", room: { status: "Available" } },
+		{ key: "B:1", room: { status: "Reserved" } },
+	];
+	const staysByBed = { "A:1": [stay] };
+	const on = (day) => dayBeds(beds, day, staysByBed).map((row) => row.status);
+	assert.deepEqual(on("2026-10-31"), ["Unallotted", "Unallotted", "Reserved"]);
+	assert.deepEqual(on("2026-11-05"), ["Occupied", "Unallotted", "Reserved"]);
+	assert.deepEqual(on("2026-11-10"), ["Expected move-out", "Unallotted", "Reserved"]);
+	assert.equal(dayBeds(beds, "2026-11-10", staysByBed)[0].cell.tenant, "T1");
 });
 test("date arithmetic crosses leap day and year end without timezone drift", () => {
 	assert.equal(addDate("2028-02-28", 1), "2028-02-29");
