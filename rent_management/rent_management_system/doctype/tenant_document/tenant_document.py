@@ -22,20 +22,38 @@ class TenantDocument(Document):
 	def on_trash(self):
 		# Clear this attachment reference before File validates remaining links.
 		self.db_set("file", None, update_modified=False)
-		for name in frappe.get_all(
-			"File", filters={"attached_to_doctype": self.doctype, "attached_to_name": self.name}, pluck="name"
+		on_tenant = self.files_on_tenant()
+		for file in frappe.get_all(
+			"File",
+			filters={"attached_to_doctype": self.doctype, "attached_to_name": self.name},
+			fields=["name", "file_url"],
 		):
+			# Attach fields aren't links, so deleting wouldn't notice the tenant still uses the file.
+			if file.file_url in on_tenant:
+				self.keep_for_tenant(file.name)
+				continue
 			try:
-				frappe.delete_doc("File", name, ignore_permissions=True)
+				frappe.delete_doc("File", file.name, ignore_permissions=True)
 			except frappe.LinkExistsError:
-				# A legacy tenant field or another document still uses these bytes.
-				# Preserve the file and its private tenant scope rather than breaking that link.
-				frappe.db.set_value(
-					"File",
-					name,
-					{
-						"attached_to_doctype": "Tenant",
-						"attached_to_name": self.tenant,
-						"attached_to_field": None,
-					},
-				)
+				# Another document still uses these bytes.
+				self.keep_for_tenant(file.name)
+
+	def files_on_tenant(self) -> set:
+		tenant = frappe.get_doc("Tenant", self.tenant)
+		return {
+			tenant.get(df.fieldname)
+			for df in tenant.meta.fields
+			if df.fieldtype in ("Attach", "Attach Image") and tenant.get(df.fieldname)
+		}
+
+	def keep_for_tenant(self, file):
+		"""Preserve the file and its private tenant scope rather than breaking that link."""
+		frappe.db.set_value(
+			"File",
+			file,
+			{
+				"attached_to_doctype": "Tenant",
+				"attached_to_name": self.tenant,
+				"attached_to_field": None,
+			},
+		)
