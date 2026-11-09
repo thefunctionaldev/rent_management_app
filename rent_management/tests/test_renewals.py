@@ -32,6 +32,20 @@ class TestRenewals(IntegrationTestCase):
 	def doc(self):
 		return frappe.get_doc(ALLOTMENT, self.stay.name)
 
+	def test_new_rent_after_a_room_move(self):
+		# the agreement ran out before the move: it goes on, so its next term starts before this stay
+		frappe.db.set_value(ALLOTMENT, self.stay.name, "agreement_end_date", add_days(nowdate(), -5))
+		room = make_room(rent=10000, property=self.stay.property)
+		moved = api.transfer_stay(self.stay.name, room.name, transfer_date=nowdate(), send_for_signing=0)[
+			"stay"
+		]
+
+		result = api.renew_agreement(moved, 11, 10500, send_for_signing=0)
+		self.assertEqual(getdate(result["start"]), add_days(getdate(nowdate()), -4))
+		self.assertEqual(result["rent"], 10500)
+		revision = frappe.get_doc(ALLOTMENT, moved).rent_revisions[-1]
+		self.assertEqual(getdate(revision.effective_from), getdate(nowdate()))
+
 	def test_renew(self):
 		stay = self.doc()
 		self.assertEqual(getdate(stay.agreement_start_date), getdate(stay.allotment_date))

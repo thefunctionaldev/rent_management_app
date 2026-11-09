@@ -80,7 +80,9 @@ def renew(allotment, months=None, new_rent=None, send_for_signing=1) -> dict:
 	)
 	if new_rent and flt(new_rent) != flt(stay.rent_amount):
 		stay.reload()
-		stay.revise_rent(flt(new_rent), term["start"], _("Agreement renewed"))
+		# after a room move the agreement goes on, but this stay's rent can't start before its move-in
+		effective_from = max(getdate(term["start"]), getdate(stay.allotment_date))
+		stay.revise_rent(flt(new_rent), effective_from, _("Agreement renewed"))
 	activity.log(
 		"Stays",
 		_("renewed the agreement of {0} until {1}").format(
