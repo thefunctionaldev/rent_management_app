@@ -47,7 +47,9 @@
 				{{ month }} isn't over yet, so this is the month so far.
 			</p>
 
-			<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+			<div
+				class="grid grid-cols-2 gap-3 sm:gap-4 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2 sm:grid-cols-2 xl:grid-cols-4"
+			>
 				<StatCard
 					label="Collected"
 					:value="money(s.collected)"

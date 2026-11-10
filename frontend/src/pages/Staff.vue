@@ -48,7 +48,9 @@
 				<Skeleton class="h-64" />
 			</div>
 			<template v-else>
-				<div class="mb-5 grid gap-4 sm:grid-cols-3">
+				<div
+					class="mb-5 grid grid-cols-2 gap-3 sm:gap-4 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2 sm:grid-cols-3"
+				>
 					<StatCard
 						label="Salaries this month"
 						:value="money(pay.data.total)"

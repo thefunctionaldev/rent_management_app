@@ -5,7 +5,9 @@
 			subtitle="Collect deposits at move-in and settle them at move-out"
 		/>
 
-		<div class="mb-6 grid gap-4 sm:grid-cols-3">
+		<div
+			class="mb-6 grid grid-cols-2 gap-3 sm:gap-4 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2 sm:grid-cols-3"
+		>
 			<StatCard
 				label="Deposits held"
 				:value="money(heldTotal)"

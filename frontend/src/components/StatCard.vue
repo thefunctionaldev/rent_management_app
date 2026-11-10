@@ -1,15 +1,25 @@
 <template>
-	<div class="card stat-card relative overflow-hidden p-5">
+	<div class="card stat-card relative overflow-hidden p-4 sm:p-5">
 		<div class="flex items-start justify-between gap-3">
 			<p class="text-xs font-semibold tracking-wide text-slate-500">{{ label }}</p>
-			<span class="grid size-10 place-items-center rounded-xl" :class="tones[tone]">
+			<span
+				class="grid size-8 shrink-0 place-items-center rounded-xl sm:size-10"
+				:class="tones[tone]"
+			>
 				<component :is="icon" class="size-[18px]" :stroke-width="2" />
 			</span>
 		</div>
-		<p class="tabular mt-3 text-3xl font-semibold tracking-tight text-slate-900">
+		<p
+			class="tabular mt-2 text-xl font-semibold tracking-tight [overflow-wrap:anywhere] text-slate-900 sm:mt-3 sm:text-3xl"
+		>
 			{{ value }}
 		</p>
-		<p v-if="hint" class="mt-2 text-xs leading-5 text-slate-500">{{ hint }}</p>
+		<p
+			v-if="hint"
+			class="mt-1 text-[11px] leading-4 text-slate-500 sm:mt-2 sm:text-xs sm:leading-5"
+		>
+			{{ hint }}
+		</p>
 		<slot />
 	</div>
 </template>

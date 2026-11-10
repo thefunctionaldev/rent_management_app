@@ -58,15 +58,22 @@
 				</label>
 			</div>
 
-			<nav aria-label="Main" class="flex-1 space-y-6 overflow-y-auto px-3 py-4">
+			<nav aria-label="Main" class="flex-1 space-y-4 overflow-y-auto px-3 py-4">
 				<div v-for="group in nav" :key="group.label">
-					<p
-						class="px-3 pb-2 text-[11px] font-semibold tracking-wider text-slate-400 uppercase"
+					<button
+						type="button"
+						class="flex w-full items-center justify-between rounded-md px-3 pb-2 text-[11px] font-semibold tracking-wider text-slate-500 uppercase hover:text-slate-700"
+						:aria-expanded="isOpen(group)"
+						@click="toggleGroup(group.label)"
 					>
 						{{ $t(group.label) }}
-					</p>
+						<ChevronDown
+							class="size-3.5 transition-transform"
+							:class="isOpen(group) ? '' : '-rotate-90'"
+						/>
+					</button>
 					<RouterLink
-						v-for="item in group.items"
+						v-for="item in isOpen(group) ? group.items : []"
 						:key="item.to"
 						:to="item.to"
 						class="nav-item group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
@@ -157,18 +164,27 @@
 		<main
 			id="main-content"
 			tabindex="-1"
-			class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8"
+			class="mx-auto max-w-7xl px-4 pt-6 pb-24 sm:px-6 lg:px-8 lg:py-8"
 		>
 			<OfflineBanner />
+			<!-- a calm reminder only on the home page; one that needs action on every page -->
 			<div
-				v-if="banner && !boot.access && $route.name !== 'billing'"
-				class="mb-6 flex flex-col gap-3 rounded-xl border px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between"
+				v-if="
+					banner &&
+					!boot.access &&
+					$route.name !== 'billing' &&
+					(banner.tone !== 'sky' || $route.path === '/')
+				"
+				class="mb-4 flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-xs sm:text-sm"
 				:class="bannerTones[banner.tone]"
 			>
-				<p class="flex items-center gap-2">
+				<p class="flex min-w-0 items-center gap-2">
 					<component :is="banner.icon" class="size-4 shrink-0" />{{ banner.text }}
 				</p>
-				<RouterLink to="/billing" class="font-semibold whitespace-nowrap underline">
+				<RouterLink
+					to="/billing"
+					class="shrink-0 font-semibold whitespace-nowrap underline"
+				>
 					{{ banner.cta }}
 				</RouterLink>
 			</div>
@@ -184,6 +200,43 @@
 				</Transition>
 			</RouterView>
 		</main>
+
+		<!-- phones: the daily pages one tap away, everything else under More -->
+		<nav
+			aria-label="Quick"
+			class="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+		>
+			<div class="grid" :style="{ gridTemplateColumns: `repeat(${tabs.length + 1}, 1fr)` }">
+				<RouterLink
+					v-for="tab in tabs"
+					:key="tab.to"
+					:to="tab.to"
+					class="relative flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium"
+					:class="
+						isActivePath(tab.to, $route.path) ? 'text-brand-700' : 'text-slate-500'
+					"
+					:aria-current="isActivePath(tab.to, $route.path) ? 'page' : undefined"
+				>
+					<component :is="tab.icon" class="size-5" :stroke-width="1.8" />
+					<span class="max-w-full truncate px-1">{{ $t(tab.short || tab.label) }}</span>
+					<span
+						v-if="tab.badge"
+						class="absolute top-1.5 left-1/2 ml-2 size-2 rounded-full bg-brand-600"
+						aria-hidden="true"
+					/>
+				</RouterLink>
+				<button
+					type="button"
+					class="flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium text-slate-500"
+					aria-controls="primary-navigation"
+					:aria-expanded="menuOpen"
+					@click="menuOpen = true"
+				>
+					<Menu class="size-5" :stroke-width="1.8" />
+					{{ $t("More") }}
+				</button>
+			</div>
+		</nav>
 
 		<component
 			:is="dialogs[dialog.name]"
@@ -209,6 +262,7 @@ import {
 	BarChart3,
 	Briefcase,
 	Building2,
+	ChevronDown,
 	ClipboardList,
 	Contact,
 	CreditCard,
@@ -249,6 +303,7 @@ import OfflineBanner from "./components/OfflineBanner.vue";
 import QuickSearch from "./components/QuickSearch.vue";
 import Toasts from "./components/Toasts.vue";
 import { closeDialog, dialog } from "./dialogs";
+import { bottomTabs, isActivePath } from "./navigation";
 import { forgetOfflineData, isIOS, pwa } from "./pwa";
 import { activeProperties, boot, canUse, setProperty, ui } from "./store";
 import { date } from "./utils";
@@ -275,17 +330,86 @@ const nav = computed(() =>
 		}))
 		.filter((group) => group.items.length)
 );
+// grouped by the work they're for, the daily work first
 const allNav = computed(() => [
 	{
-		label: "Operations",
+		label: "Daily work",
 		items: [
+			{
+				to: "/",
+				label: boot.access ? "Today" : "Dashboard",
+				short: boot.access ? "Today" : "Home",
+				icon: LayoutDashboard,
+				everyone: true,
+			},
+			{ to: "/occupancy", label: "Occupancy calendar", short: "Calendar", icon: DoorOpen },
+			{
+				to: "/register",
+				label: "Register",
+				icon: NotebookPen,
+				badge: boot.leave_requests,
+				area: "register",
+			},
+			{ to: "/requests", label: "Requests", icon: Wrench, area: "requests" },
 			{ to: "/maintenance", label: "Maintenance", icon: Wrench, area: "requests" },
-			{ to: "/recurring-bills", label: "Recurring bills", icon: Receipt, area: "expenses" },
 			{ to: "/housekeeping", label: "Housekeeping", icon: Sparkles, area: "housekeeping" },
+			{ to: "/notices", label: "Notices", icon: Megaphone, area: "notices" },
+			...(boot.properties.some((p) => p.food_included && p.is_active)
+				? [{ to: "/food", label: "Food", icon: UtensilsCrossed, area: "food" }]
+				: []),
+			{ to: "/approvals", label: "Approvals", icon: ShieldCheck, everyone: true },
+		],
+	},
+	{
+		label: "Tenants and rooms",
+		items: [
+			{ to: "/tenants", label: "Tenants", icon: Users, area: ["rooms", "payments"] },
+			{ to: "/rooms", label: "Rooms", icon: DoorOpen, area: ["rooms", "leads"] },
+			{
+				to: "/leads",
+				label: "Leads",
+				icon: UserSearch,
+				badge: boot.new_leads,
+				area: "leads",
+			},
 			{ to: "/waitlist", label: "Waitlist", icon: Users, area: "leads" },
-			{ to: "/owner-access", label: "Owner access", icon: Building2 },
+			{ to: "/verification", label: "Verification", icon: BadgeCheck, area: "rooms" },
+		],
+	},
+	{
+		label: "Money",
+		items: [
+			{ to: "/invoices", label: "Invoices", icon: FileText, area: "payments" },
+			{ to: "/payments", label: "Payments", icon: Wallet, area: "payments" },
+			{ to: "/outstanding", label: "Outstanding", icon: BarChart3, area: "payments" },
+			{ to: "/cash", label: "Cash book", icon: HandCoins, area: ["payments", "expenses"] },
+			{ to: "/deposits", label: "Deposits", icon: ShieldCheck },
+			{ to: "/electricity", label: "Electricity", icon: Zap, area: "meters" },
+			{ to: "/expenses", label: "Expenses", icon: Receipt, area: "expenses" },
+			{ to: "/recurring-bills", label: "Recurring bills", icon: Receipt, area: "expenses" },
+			{ to: "/bank-statements", label: "Bank statements", icon: Landmark },
+		],
+	},
+	{
+		label: "Reports",
+		items: [
+			{ to: "/summary", label: "Monthly report", icon: ClipboardList },
+			{ to: "/profit", label: "Profit & loss", icon: TrendingUp },
+			{ to: "/activity", label: "Activity", icon: History },
 			{ to: "/health", label: "Operational health", icon: History },
+		],
+	},
+	{
+		label: "Setup",
+		items: [
+			{ to: "/setup", label: "Setup guide", icon: Sparkles },
+			{ to: "/buildings", label: "Buildings", icon: Building2 },
+			{ to: "/staff", label: "Staff", icon: Contact },
+			{ to: "/owner-access", label: "Owner access", icon: Building2 },
+			{ to: "/import", label: "Import", icon: FileUp },
 			{ to: "/erpnext", label: "ERPNext integration", icon: Landmark },
+			{ to: "/settings", label: "Settings", icon: Settings },
+			{ to: "/billing", label: "Subscription", icon: CreditCard },
 		],
 	},
 	...(boot.is_control_site
@@ -296,74 +420,33 @@ const allNav = computed(() => [
 				},
 		  ]
 		: []),
-	{
-		label: "Overview",
-		items: [
-			{
-				to: "/",
-				label: boot.access ? "Today" : "Dashboard",
-				icon: LayoutDashboard,
-				everyone: true,
-			},
-			{ to: "/setup", label: "Setup guide", icon: Sparkles },
-			{ to: "/occupancy", label: "Occupancy calendar", icon: DoorOpen },
-			{ to: "/approvals", label: "Approvals", icon: ShieldCheck, everyone: true },
-			{ to: "/summary", label: "Monthly report", icon: ClipboardList },
-			{ to: "/activity", label: "Activity", icon: History },
-		],
-	},
-	{
-		label: "Property",
-		items: [
-			{
-				to: "/leads",
-				label: "Leads",
-				icon: UserSearch,
-				badge: boot.new_leads,
-				area: "leads",
-			},
-			{ to: "/rooms", label: "Rooms", icon: DoorOpen, area: ["rooms", "leads"] },
-			{ to: "/tenants", label: "Tenants", icon: Users, area: ["rooms", "payments"] },
-			{ to: "/verification", label: "Verification", icon: BadgeCheck, area: "rooms" },
-			{ to: "/requests", label: "Requests", icon: Wrench, area: "requests" },
-			{
-				to: "/register",
-				label: "Register",
-				icon: NotebookPen,
-				badge: boot.leave_requests,
-				area: "register",
-			},
-			{ to: "/notices", label: "Notices", icon: Megaphone, area: "notices" },
-			...(boot.properties.some((p) => p.food_included && p.is_active)
-				? [{ to: "/food", label: "Food", icon: UtensilsCrossed, area: "food" }]
-				: []),
-			{ to: "/staff", label: "Staff", icon: Contact },
-			{ to: "/buildings", label: "Buildings", icon: Building2 },
-			{ to: "/import", label: "Import", icon: FileUp },
-		],
-	},
-	{
-		label: "Billing",
-		items: [
-			{ to: "/invoices", label: "Invoices", icon: FileText, area: "payments" },
-			{ to: "/payments", label: "Payments", icon: Wallet, area: "payments" },
-			{ to: "/bank-statements", label: "Bank statements", icon: Landmark },
-			{ to: "/cash", label: "Cash book", icon: HandCoins, area: ["payments", "expenses"] },
-			{ to: "/deposits", label: "Deposits", icon: ShieldCheck },
-			{ to: "/electricity", label: "Electricity", icon: Zap, area: "meters" },
-			{ to: "/outstanding", label: "Outstanding", icon: BarChart3, area: "payments" },
-			{ to: "/expenses", label: "Expenses", icon: Receipt, area: "expenses" },
-			{ to: "/profit", label: "Profit & loss", icon: TrendingUp },
-		],
-	},
-	{
-		label: "Account",
-		items: [
-			{ to: "/settings", label: "Settings", icon: Settings },
-			{ to: "/billing", label: "Subscription", icon: CreditCard },
-		],
-	},
 ]);
+
+const tabs = computed(() => bottomTabs(nav.value.flatMap((group) => group.items)));
+
+// groups the manager folded away stay folded on this device; Setup starts folded
+const COLLAPSED_KEY = "rent-nav-collapsed";
+function storedCollapsed() {
+	try {
+		return JSON.parse(localStorage.getItem(COLLAPSED_KEY)) ?? ["Setup"];
+	} catch {
+		return ["Setup"];
+	}
+}
+const collapsed = ref(storedCollapsed());
+const isOpen = (group) =>
+	!collapsed.value.includes(group.label) ||
+	group.items.some((item) => isActivePath(item.to, route.path));
+function toggleGroup(label) {
+	collapsed.value = collapsed.value.includes(label)
+		? collapsed.value.filter((l) => l !== label)
+		: [...collapsed.value, label];
+	try {
+		localStorage.setItem(COLLAPSED_KEY, JSON.stringify(collapsed.value));
+	} catch {
+		// private mode: it just won't be remembered
+	}
+}
 
 const bannerTones = {
 	sky: "border-sky-200 bg-sky-50 text-sky-800",

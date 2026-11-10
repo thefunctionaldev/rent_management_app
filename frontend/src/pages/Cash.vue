@@ -28,7 +28,9 @@
 			<Skeleton class="h-72" />
 		</div>
 		<template v-else>
-			<div class="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+			<div
+				class="mb-6 grid grid-cols-2 gap-3 sm:gap-4 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2 sm:grid-cols-2 lg:grid-cols-3"
+			>
 				<StatCard
 					label="You hold"
 					:value="money(data.me.balance)"

@@ -1,6 +1,6 @@
 <template>
 	<div
-		class="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex flex-col items-center gap-2 p-4 sm:items-end"
+		class="pointer-events-none fixed inset-x-0 bottom-16 z-50 flex flex-col items-center gap-2 p-4 sm:items-end lg:bottom-0"
 	>
 		<TransitionGroup
 			enter-active-class="transition duration-200 ease-out"
