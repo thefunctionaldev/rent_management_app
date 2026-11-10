@@ -47,15 +47,37 @@ test("a stay is one bar, and a notice day is marked without ending the stay", ()
 	);
 });
 test("back-to-back tenants are separate bars, and bars cover every day", () => {
-	const first = { ...stay, status: "Vacated", vacate_date: "2026-11-03", expected_vacate_date: "" };
-	const next = { ...first, allotment_date: "2026-11-04", vacate_date: "", tenant: "T2", status: "Active" };
+	const first = {
+		...stay,
+		status: "Vacated",
+		vacate_date: "2026-11-03",
+		expected_vacate_date: "",
+	};
+	const next = {
+		...first,
+		allotment_date: "2026-11-04",
+		vacate_date: "",
+		tenant: "T2",
+		status: "Active",
+	};
 	const days = range("2026-11-01", 6);
 	const segments = occupancySegments(bed, days, [first, next]);
-	assert.deepEqual(segments.map((s) => s.tenant), ["T1", "T2"]);
-	assert.equal(segments.reduce((sum, s) => sum + s.span, 0), days.length);
+	assert.deepEqual(
+		segments.map((s) => s.tenant),
+		["T1", "T2"]
+	);
+	assert.equal(
+		segments.reduce((sum, s) => sum + s.span, 0),
+		days.length
+	);
 });
 test("day labels don't drift with the browser's timezone", () => {
-	assert.deepEqual(dayParts("2026-11-07"), { weekday: "Sat", date: 7, month: "Nov", weekend: true });
+	assert.deepEqual(dayParts("2026-11-07"), {
+		weekday: "Sat",
+		date: 7,
+		month: "Nov",
+		weekend: true,
+	});
 	assert.equal(dayParts("2026-11-09").weekend, false);
 });
 test("a day's beds carry that day's status, and a notice bed is still occupied", () => {
@@ -87,7 +109,12 @@ test("a day's occupancy counts notice beds as taken and every bed in the total",
 });
 test("gaps between two stays come first, and blocked rooms are not gaps", () => {
 	const days = range("2026-11-01", 10);
-	const first = { ...stay, status: "Vacated", vacate_date: "2026-11-02", expected_vacate_date: "" };
+	const first = {
+		...stay,
+		status: "Vacated",
+		vacate_date: "2026-11-02",
+		expected_vacate_date: "",
+	};
 	const later = { ...first, allotment_date: "2026-11-06", vacate_date: "2026-11-08" };
 	const beds = [
 		withBars("empty", days, []),

@@ -69,7 +69,9 @@
 		<p v-if="error" role="alert" class="mb-4 text-rose-700">{{ error }}</p>
 		<p v-if="loading" role="status" class="mb-3 text-sm">Loading occupancy…</p>
 		<div v-if="!error" class="card overflow-hidden">
-			<ul class="flex flex-wrap items-center gap-2 border-b border-slate-100 px-5 py-3 text-xs">
+			<ul
+				class="flex flex-wrap items-center gap-2 border-b border-slate-100 px-5 py-3 text-xs"
+			>
 				<li v-for="item in statusFilters" :key="item.key">
 					<button
 						type="button"
@@ -175,7 +177,9 @@
 										<span
 											class="tabular mt-0.5 block text-[10px] font-semibold"
 											:class="percentTone(occupancyByDay[column.day])"
-											:title="`${occupancyByDay[column.day]}% of beds occupied`"
+											:title="`${
+												occupancyByDay[column.day]
+											}% of beds occupied`"
 											>{{ occupancyByDay[column.day] }}%</span
 										>
 									</button>
@@ -204,7 +208,9 @@
 										type="button"
 										class="relative z-10 h-7 w-full rounded-lg bg-violet-100 font-semibold text-violet-800 hover:bg-violet-200"
 										:title="arrivals[column.day].join(', ')"
-										:aria-label="`${arrivals[column.day].length} booked on ${column.day}`"
+										:aria-label="`${arrivals[column.day].length} booked on ${
+											column.day
+										}`"
 										@click="openDay(column.day)"
 									>
 										{{ arrivals[column.day].length }}
@@ -275,10 +281,7 @@
 			<p v-if="!loading && !rooms.length" class="p-8 text-center text-slate-500">
 				No rooms match. Add rooms in Setup or choose another building.
 			</p>
-			<p
-				v-else-if="!loading && !visibleRooms.length"
-				class="p-8 text-center text-slate-500"
-			>
+			<p v-else-if="!loading && !visibleRooms.length" class="p-8 text-center text-slate-500">
 				No beds with this status in these dates.
 			</p>
 		</div>
@@ -400,7 +403,9 @@
 						<div class="min-w-0">
 							<p class="truncate font-semibold text-slate-900">
 								{{ row.room.room_number }}
-								<span class="font-normal text-slate-500">· Bed {{ row.number }}</span>
+								<span class="font-normal text-slate-500"
+									>· Bed {{ row.number }}</span
+								>
 							</p>
 							<p class="truncate text-xs text-slate-500">{{ row.room.property }}</p>
 						</div>
@@ -586,12 +591,14 @@ const summary = computed(() => {
 		moveOuts: dayOpen.value
 			? count("notice")
 			: (data.value?.stays || []).filter(
-				(s) =>
-					s.status === "Active" &&
-					shown.has(s.room) &&
-					days.value.includes(s.expected_vacate_date)
+					(s) =>
+						s.status === "Active" &&
+						shown.has(s.room) &&
+						days.value.includes(s.expected_vacate_date)
 			  ).length,
-		conflicts: dayOpen.value ? count("conflict") : beds.filter((bed) => bed.segments.some((s) => s.kind === "conflict")).length,
+		conflicts: dayOpen.value
+			? count("conflict")
+			: beds.filter((bed) => bed.segments.some((s) => s.kind === "conflict")).length,
 	};
 });
 const dayTitle = computed(() => {
@@ -626,9 +633,7 @@ const dayFilters = computed(() => {
 });
 const dayList = computed(() => {
 	const option = dayFilters.value.find((o) => o.key === dayFilter.value);
-	return dayRows.value.filter(
-		(row) => !option?.kinds || option.kinds.includes(row.cell.kind)
-	);
+	return dayRows.value.filter((row) => !option?.kinds || option.kinds.includes(row.cell.kind));
 });
 const dayBookings = computed(() =>
 	visibleBookings.value.filter((b) => b.move_in_date === selected.value)
